@@ -31,9 +31,9 @@ func applyMiddleware(handler http.Handler, middlewareChain ...middleware) http.H
 
 func addNosniff(next http.Handler) http.Handler {
 	return http.HandlerFunc(
-		func(w http.ResponseWriter, req *http.Request) {
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			next.ServeHTTP(w, req)
+		func(responseWriter http.ResponseWriter, request *http.Request) {
+			responseWriter.Header().Set("X-Content-Type-Options", "nosniff")
+			next.ServeHTTP(responseWriter, request)
 		},
 	)
 }
