@@ -233,9 +233,16 @@ func parseForm(_ int64, renderer *templates.Renderer) middleware {
 }
 
 func (handler *authHandler) Logout(responseWriter http.ResponseWriter, request *http.Request) {
-	session, current, _ := sessions.Current(request, handler.accounts)
+	session, current, err := sessions.Current(request, handler.accounts)
+	if err != nil {
+		handler.internalError(responseWriter, request, err)
+		return
+	}
 	if current {
-		handler.accounts.RevokeSession(request.Context(), session.Session.Token)
+		if err := handler.accounts.RevokeSession(request.Context(), session.Session.Token); err != nil {
+			handler.internalError(responseWriter, request, err)
+			return
+		}
 	}
 
 	challengeToken := totpLoginChallengeToken(request)
