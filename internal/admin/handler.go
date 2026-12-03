@@ -119,7 +119,7 @@ func (handler *Handler) CreateProduct(responseWriter http.ResponseWriter, reques
 }
 
 func (handler *Handler) EditProduct(responseWriter http.ResponseWriter, request *http.Request) {
-	current, ok := handler.requireProductEditor(responseWriter, request)
+	current, ok := handler.requireAdmin(responseWriter, request)
 	if !ok {
 		return
 	}
@@ -127,11 +127,12 @@ func (handler *Handler) EditProduct(responseWriter http.ResponseWriter, request 
 	if !found {
 		return
 	}
+
 	handler.renderProductForm(responseWriter, request, http.StatusOK, current, "Edit "+product.Name, "Edit Product", productPath(product.ID), productInput(product), "Save changes", "")
 }
 
 func (handler *Handler) UpdateProduct(responseWriter http.ResponseWriter, request *http.Request) {
-	current, ok := handler.requireProductEditor(responseWriter, request)
+	current, ok := handler.requireAdmin(responseWriter, request)
 	if !ok {
 		return
 	}
