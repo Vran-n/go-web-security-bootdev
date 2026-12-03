@@ -75,7 +75,13 @@ func (handler *Handler) Detail(responseWriter http.ResponseWriter, request *http
 	if !found {
 		handler.orderNotFound(responseWriter)
 		return
+
 	}
+	if current.Session.UserID != order.UserID {
+		handler.orderNotFound(responseWriter)
+		return
+	}
+
 	orderItems, err := handler.orderStore.ListItems(request.Context(), order.ID)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
