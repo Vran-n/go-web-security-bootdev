@@ -159,6 +159,11 @@ func (handler *Handler) Delete(responseWriter http.ResponseWriter, request *http
 }
 
 func (handler *Handler) requireReview(responseWriter http.ResponseWriter, request *http.Request) (Review, bool) {
+	session, ok := handler.requireAuth(responseWriter, request)
+	if !ok {
+		return Review{}, false
+	}
+
 	reviewID, valid := httpx.ParseSafeInteger(request.PathValue("id"))
 	if !valid {
 		handler.reviewNotFound(responseWriter)
@@ -170,6 +175,10 @@ func (handler *Handler) requireReview(responseWriter http.ResponseWriter, reques
 		return Review{}, false
 	}
 	if !found {
+		handler.reviewNotFound(responseWriter)
+		return Review{}, false
+	}
+	if review.UserID != session.Session.UserID {
 		handler.reviewNotFound(responseWriter)
 		return Review{}, false
 	}
