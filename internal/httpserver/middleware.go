@@ -18,6 +18,7 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
+	refererparser "github.com/snowplow-referer-parser/golang-referer-parser"
 )
 
 type middleware func(http.Handler) http.Handler
@@ -66,6 +67,53 @@ func cspNonce(next http.Handler) http.Handler {
 		request = request.WithContext(httpx.WithCSPNonce(request.Context(), nonce))
 		next.ServeHTTP(responseWriter, request)
 	})
+}
+
+func sourceValidation(appOrigin string, renderer *templates.Renderer) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost {
+				next.ServeHTTP(responseWriter, request)
+				return
+			}
+
+			if !isTrustedSource(request, appOrigin) {
+				if err := httpx.RespondWithErrorPage(
+					responseWriter,
+					renderer,
+					http.StatusForbidden,
+					"CSRF",
+					"bruh",
+				); err != nil {
+					http.Error(responseWriter, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				}
+				return
+			}
+
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
+}
+
+func isTrustedSource(request *http.Request, appOrigin string) bool {
+	origin := request.Header.Get("Origin")
+	referer := request.Header.Get("Referer")
+
+	if request.Method == http.MethodPost {
+		if strings.Compare(origin, "") != 0 {
+			if strings.Compare(appOrigin, origin) != 0 {
+				return false
+			}
+		} else {
+			refResult := refererparser.Parse(referer)
+			parsedReferer := fmt.Sprintf("%s://%s", refResult.URI.Scheme, refResult.URI.Host)
+			if strings.Compare(appOrigin, parsedReferer) != 0 {
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 func recoverPanics(logger *logging.Logger, renderer *templates.Renderer) middleware {
