@@ -80,9 +80,10 @@ func (handler *Handler) Page(responseWriter http.ResponseWriter, request *http.R
 
 func (handler *Handler) Submit(responseWriter http.ResponseWriter, request *http.Request) {
 	current, ok := handler.requireAuth(responseWriter, request)
-	if !ok {
+	if !ok || !handler.verifyCSRF(responseWriter, request, current.Session.CSRFToken) {
 		return
 	}
+
 	items, err := handler.cartStore.ListItems(request.Context(), current.User.ID)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
@@ -231,6 +232,19 @@ func (handler *Handler) requireAuth(responseWriter http.ResponseWriter, request 
 		return accounts.CurrentSession{}, false
 	}
 	return current, found
+}
+
+func (handler *Handler) verifyCSRF(responseWriter http.ResponseWriter, request *http.Request, expectedToken string) bool {
+	csrf, err := httpx.FormValue(request, "csrfToken")
+	if err != nil {
+		handler.errorPage(responseWriter, http.StatusBadRequest, "Bad Request", "The submitted form is invalid.")
+		return false
+	}
+	if !sessions.CSRFTokensMatch(csrf, expectedToken) {
+		handler.errorPage(responseWriter, http.StatusForbidden, "Forbidden", "Your request could not be verified.")
+		return false
+	}
+	return true
 }
 
 func (handler *Handler) orderNotFound(responseWriter http.ResponseWriter) {
