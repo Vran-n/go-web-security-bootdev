@@ -69,14 +69,22 @@ func cspNonce(next http.Handler) http.Handler {
 	})
 }
 
-func applyContentSecurityPolicy(next http.Handler) http.Handler {
+func setContentSecurityPolicy(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		nonce := httpx.CSPNonce(request.Context())
 		csp := fmt.Sprintf("default-src 'self'; script-src 'self' 'nonce-%s'; style-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'", nonce)
 		responseWriter.Header().Set("Content-Security-Policy", csp)
-		responseWriter.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		next.ServeHTTP(responseWriter, request)
 	})
+}
+
+func setResponseHeader(key, value string) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			responseWriter.Header().Set(key, value)
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
 }
 
 func sourceValidation(appOrigin string, renderer *templates.Renderer) middleware {
