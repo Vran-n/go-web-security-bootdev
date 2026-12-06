@@ -219,7 +219,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	})
 	dynamicHandler := applyMiddleware(
 		dynamicMux,
-		addNosniff,
+		securityHeaders(false, true, false, false),
 		sourceValidation(options.AppOrigin, renderer),
 	)
 
@@ -227,14 +227,15 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	mainMux.HandleFunc("GET /health", func(responseWriter http.ResponseWriter, _ *http.Request) {
 		httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"ok": true, "app": "bearly-secure"})
 	})
-	staticHandler := addNosniff(newStaticHandler(publicRoot))
+
+	staticHandler := securityHeaders(false, true, false, false)(newStaticHandler(publicRoot))
 	mainMux.Handle("GET /reset.css", staticHandler)
 	mainMux.Handle("GET /styles.css", staticHandler)
 	mainMux.Handle("GET /passkey.js", staticHandler)
 	mainMux.Handle("GET /vendor/simplewebauthn/index.umd.min.js", staticHandler)
-	mainMux.Handle("GET /shipping-widget.css", staticHandler)
+	mainMux.Handle("GET /shipping-widget.css", setResponseHeader("Cross-Origin-Resource-Policy", "cross-origin")(staticHandler))
 	mainMux.Handle("GET /shipping-widget.html", staticHandler)
-	mainMux.Handle("GET /shipping-widget.js", staticHandler)
+	mainMux.Handle("GET /shipping-widget.js", setResponseHeader("Cross-Origin-Resource-Policy", "cross-origin")(staticHandler))
 	mainMux.Handle("GET /product-photos/{filename}", staticHandler)
 	mainMux.HandleFunc("POST /integrations/pawpal/webhook", pawPalHandler.Webhook)
 	mainMux.Handle("/", dynamicHandler)
@@ -242,9 +243,8 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	handler := applyMiddleware(
 		mainMux,
 		cspNonce,
-		setResponseHeader("X-Frame-Options", "SAMEORIGIN"),
-		setResponseHeader("Referrer-Policy", "strict-origin-when-cross-origin"),
-		setContentSecurityPolicy,
+		globalHeaders,
+		securityHeaders(true, false, true, true),
 		recoverPanics(logger, renderer),
 	)
 	return &Application{Handler: handler, publicRoot: publicRoot}, nil

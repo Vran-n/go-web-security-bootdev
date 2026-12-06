@@ -30,15 +30,6 @@ func applyMiddleware(handler http.Handler, middlewareChain ...middleware) http.H
 	return handler
 }
 
-func addNosniff(next http.Handler) http.Handler {
-	return http.HandlerFunc(
-		func(responseWriter http.ResponseWriter, request *http.Request) {
-			responseWriter.Header().Set("X-Content-Type-Options", "nosniff")
-			next.ServeHTTP(responseWriter, request)
-		},
-	)
-}
-
 func permissiveCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		if origin := request.Header.Get("Origin"); origin != "" {
@@ -69,13 +60,51 @@ func cspNonce(next http.Handler) http.Handler {
 	})
 }
 
-func setContentSecurityPolicy(next http.Handler) http.Handler {
+func globalHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
-		nonce := httpx.CSPNonce(request.Context())
-		csp := fmt.Sprintf("default-src 'self'; script-src 'self' 'nonce-%s'; style-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'", nonce)
-		responseWriter.Header().Set("Content-Security-Policy", csp)
+		responseWriter.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		responseWriter.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		responseWriter.Header().Set("Origin-Agent-Cluster", "?1")
+		responseWriter.Header().Set("X-DNS-Prefetch-Control", "off")
+		responseWriter.Header().Set("X-Download-Options", "noopen")
+		responseWriter.Header().Set("X-Permitted-Cross-Domain-Policies", "none")
+		responseWriter.Header().Set("X-XSS-Protection", "0")
 		next.ServeHTTP(responseWriter, request)
 	})
+}
+
+func securityHeaders(apply_csp, apply_xcontenttypeoptions, apply_xframeoptions, apply_refferpolicy bool) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(
+			func(responseWriter http.ResponseWriter, request *http.Request) {
+				if apply_csp {
+					nonce := httpx.CSPNonce(request.Context())
+
+					CSP.default_src.SetValue("'self'")
+					CSP.script_src.SetValue("'self'", fmt.Sprintf("'nonce-%s'", nonce))
+					CSP.style_src.SetValue("'self'")
+					CSP.img_src.SetValue("'self'", "data:")
+					CSP.frame_src.SetValue("'self'")
+					CSP.object_src.SetValue("'none'")
+					CSP.base_uri.SetValue("'self'")
+					CSP.form_action.SetValue("'self'")
+					CSP.frame_ancestors.SetValue("'self'")
+					responseWriter.Header().Set("Content-Security-Policy", CSP.convertAllString())
+
+				}
+				if apply_xcontenttypeoptions {
+					responseWriter.Header().Set("X-Content-Type-Options", "nosniff")
+				}
+				if apply_xframeoptions {
+					responseWriter.Header().Set("X-Frame-Options", "SAMEORIGIN")
+				}
+				if apply_refferpolicy {
+					responseWriter.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+				}
+				next.ServeHTTP(responseWriter, request)
+			},
+		)
+	}
 }
 
 func customCORS(origin, credentials, methods, headers string) middleware {
