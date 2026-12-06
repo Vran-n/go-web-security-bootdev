@@ -146,7 +146,10 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicMux.HandleFunc("GET /products/{id}", storefrontHandler.Product)
 	dynamicMux.HandleFunc("GET /api/account/orders", apiHandler.AccountOrders)
 	dynamicMux.HandleFunc("GET /api/orders/{id}", apiHandler.Order)
-	dynamicMux.HandleFunc("GET /api/products", apiHandler.Products)
+	dynamicMux.Handle("GET /api/products", customCORS("*", "", "", "")(http.HandlerFunc(apiHandler.Products)))
+	dynamicMux.Handle("OPTIONS /api/products", customCORS("*", "", "GET", "")(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		httpx.RespondWithNoContent(responseWriter)
+	})))
 	dynamicMux.HandleFunc("GET /api/integrations/warehouse/orders", apiHandler.WarehouseOrders)
 	dynamicMux.Handle("POST /products/{id}/reviews", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(reviewHandler.Create)))
 	dynamicMux.HandleFunc("GET /login", authenticationHandler.LoginPage)
@@ -217,7 +220,6 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicHandler := applyMiddleware(
 		dynamicMux,
 		addNosniff,
-		permissiveCORS,
 		sourceValidation(options.AppOrigin, renderer),
 	)
 

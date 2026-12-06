@@ -27,6 +27,10 @@ func RespondWithJSON(responseWriter http.ResponseWriter, code int, payload any) 
 	}
 }
 
+func RespondWithNoContent(responseWriter http.ResponseWriter) {
+	responseWriter.WriteHeader(http.StatusNoContent)
+}
+
 func RespondWithErrorPage(responseWriter http.ResponseWriter, renderer *templates.Renderer, statusCode int, title, message string) error {
 	return renderer.Render(responseWriter, statusCode, "error", templates.ErrorPage{
 		Title:      title,

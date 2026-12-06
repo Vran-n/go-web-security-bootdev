@@ -78,6 +78,26 @@ func setContentSecurityPolicy(next http.Handler) http.Handler {
 	})
 }
 
+func customCORS(origin, credentials, methods, headers string) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			if origin != "" {
+				responseWriter.Header().Set("Access-Control-Allow-Origin", origin)
+			}
+			if credentials != "" {
+				responseWriter.Header().Set("Access-Control-Allow-Credentials", credentials)
+			}
+			if methods != "" {
+				responseWriter.Header().Set("Access-Control-Allow-Methods", methods)
+			}
+			if headers != "" {
+				responseWriter.Header().Set("Access-Control-Allow-Headers", headers)
+			}
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
+}
+
 func setResponseHeader(key, value string) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
