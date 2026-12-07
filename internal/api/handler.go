@@ -26,6 +26,21 @@ type orderItemResponse struct {
 	PriceCents  int64  `json:"price_cents"`
 }
 
+type orderResponse struct {
+	ID         int64  `json:"id"`
+	Status     string `json:"status"`
+	TotalCents int64  `json:"total_cents"`
+	CreatedAt  string `json:"created_at"`
+}
+
+type productResponse struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	ImagePath   string `json:"image_path"`
+	PriceCents  int64  `json:"price_cents"`
+}
+
 type Handler struct {
 	accountStore      *accounts.Store
 	orderStore        *orders.Store
@@ -52,7 +67,14 @@ func (handler *Handler) AccountOrders(responseWriter http.ResponseWriter, reques
 		handler.internalError(responseWriter, request, err)
 		return
 	}
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"orders": orders})
+	order_responses := make([]orderResponse, 0, len(orders))
+	for _, order := range orders {
+		order_responses = append(
+			order_responses,
+			toOrderResponse(order),
+		)
+	}
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"orders": order_responses})
 }
 
 func (handler *Handler) Order(responseWriter http.ResponseWriter, request *http.Request) {
@@ -78,26 +100,37 @@ func (handler *Handler) Order(responseWriter http.ResponseWriter, request *http.
 		httpx.RespondWithJSON(responseWriter, http.StatusNotFound, map[string]string{"error": "Order not found"})
 		return
 	}
+	order_response := toOrderResponse(order)
 
 	items, err := handler.orderStore.ListItems(request.Context(), order.ID)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
 		return
 	}
-	itemResponses := make([]orderItemResponse, 0, len(items))
+	item_responses := make([]orderItemResponse, 0, len(items))
 	for _, item := range items {
-		itemResponses = append(itemResponses, orderItemResponse{ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity, PriceCents: item.PriceCents})
+		item_responses = append(
+			item_responses,
+			toOrderItemResponse(item),
+		)
 	}
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"order": order, "items": itemResponses})
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"order": order_response, "items": item_responses})
 }
 
 func (handler *Handler) Products(responseWriter http.ResponseWriter, request *http.Request) {
-	products, err := handler.productStore.ListAllProducts(request.Context())
+	products, err := handler.productStore.ListProducts(request.Context(), handler.maxProductResults)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
 		return
 	}
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"products": products})
+	product_responses := make([]productResponse, 0, len(products))
+	for _, product := range products {
+		product_responses = append(
+			product_responses,
+			toProductResponse(product),
+		)
+	}
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"products": product_responses})
 }
 
 func (handler *Handler) WarehouseOrders(responseWriter http.ResponseWriter, request *http.Request) {
@@ -154,4 +187,32 @@ func (handler *Handler) requireAuthentication(responseWriter http.ResponseWriter
 func (handler *Handler) internalError(responseWriter http.ResponseWriter, request *http.Request, err error) {
 	_ = handler.logger.Event("unhandled_error", map[string]any{"method": request.Method, "path": request.URL.Path, "message": err.Error()})
 	httpx.RespondWithError(responseWriter, http.StatusInternalServerError, err.Error())
+}
+
+func toOrderItemResponse(item orders.Item) orderItemResponse {
+	return orderItemResponse{
+		ProductID:   item.ID,
+		ProductName: item.ProductName,
+		Quantity:    item.Quantity,
+		PriceCents:  item.PriceCents,
+	}
+}
+
+func toOrderResponse(order orders.Order) orderResponse {
+	return orderResponse{
+		ID:         order.ID,
+		Status:     order.Status,
+		TotalCents: order.TotalCents,
+		CreatedAt:  order.CreatedAt,
+	}
+}
+
+func toProductResponse(product storefront.Product) productResponse {
+	return productResponse{
+		ID:          product.ID,
+		Name:        product.Name,
+		Description: product.Description,
+		ImagePath:   product.ImagePath,
+		PriceCents:  product.PriceCents,
+	}
 }
