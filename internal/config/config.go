@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net/url"
 	"os"
@@ -11,9 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 const (
+	mainEnvFile                = ".env"
+	exampleEnvFile             = ".env.example"
 	defaultPort                = 3030
 	defaultAttackerLabPort     = 4040
 	defaultAppOrigin           = "http://localhost:3030"
@@ -35,6 +40,7 @@ type Config struct {
 	MaxUploadBytes             int64
 	MaxPublicProductResults    int
 	ActiveEncryptionKeyVersion string
+	DownloadSigningKey         [32]byte
 	EncryptionKeys             map[string][32]byte
 }
 
@@ -43,11 +49,22 @@ type AttackerLabConfig struct {
 }
 
 func Load(workingDirectory string) (Config, error) {
-	return Parse(processEnvironment(), workingDirectory)
+	envPath := filepath.Join(workingDirectory, mainEnvFile)
+	envMap, err := overwriteEnvironment(envPath)
+	if err != nil {
+		return Config{}, err
+	}
+	return Parse(envMap, workingDirectory)
 }
 
 func LoadAttackerLab(workingDirectory string) (AttackerLabConfig, error) {
-	return ParseAttackerLab(processEnvironment())
+	envPath := filepath.Join(workingDirectory, mainEnvFile)
+	envMap, err := overwriteEnvironment(envPath)
+	log.Print(workingDirectory, err)
+	if err != nil {
+		return AttackerLabConfig{}, err
+	}
+	return ParseAttackerLab(envMap)
 }
 
 func Parse(environment map[string]string, workingDirectory string) (Config, error) {
@@ -78,13 +95,25 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		databasePath = filepath.Join(workingDirectory, "data", defaultDatabaseFilename)
 	}
 
-	env_pawpal, err := getEnv(environment, "PAWPAL_API_KEY")
+	pawPalAPIKey, err := getEnv(environment, "PAWPAL_API_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+
+	downloadSigningKey, err := getEnv(environment, "DOWNLOAD_SIGNING_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+	if len(downloadSigningKey) != 64 {
+		return Config{}, errors.New("Download Signing Key not exactly 64 characters")
+	}
+	decoded, err := hex.DecodeString(downloadSigningKey)
 	if err != nil {
 		return Config{}, err
 	}
 
 	return Config{
-		PawPalAPIKey:               env_pawpal,
+		PawPalAPIKey:               pawPalAPIKey,
 		AppOrigin:                  appOrigin,
 		Port:                       port,
 		DatabasePath:               databasePath,
@@ -93,6 +122,7 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		MaxUploadBytes:             MaxUploadBytes,
 		MaxPublicProductResults:    MaxPublicProductResults,
 		ActiveEncryptionKeyVersion: activeEncryptionKeyVersion,
+		DownloadSigningKey:         [32]byte(decoded),
 		EncryptionKeys:             encryptionKeys,
 	}, nil
 }
@@ -233,4 +263,41 @@ func getEnv(environment map[string]string, key string) (string, error) {
 	} else {
 		return value, nil
 	}
+}
+
+// "env" reprecents key=value
+func convertToEnv(env []string) map[string]string {
+	new := make(map[string]string, len(env))
+	for _, value := range env {
+		field := strings.Split(value, "=")
+		new[field[0]] = field[1]
+	}
+	return new
+}
+
+func overwriteEnvMap(main, overwrite map[string]string) map[string]string {
+	environment := make(map[string]string, len(main))
+	for name, overwriteVal := range overwrite {
+		environment[name] = overwriteVal
+	}
+	for name, val := range main {
+		if _, ok := environment[name]; !ok {
+			environment[name] = val
+		}
+	}
+	return environment
+}
+
+func overwriteEnvironment(envPath string) (map[string]string, error) {
+	envMap, err := godotenv.Read(envPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := godotenv.Load(envPath); err != nil {
+		return nil, err
+	}
+	processEnv := convertToEnv(os.Environ())
+	newEnvMap := overwriteEnvMap(envMap, processEnv)
+	return newEnvMap, nil
 }
