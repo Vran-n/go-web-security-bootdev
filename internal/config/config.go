@@ -78,8 +78,13 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		databasePath = filepath.Join(workingDirectory, "data", defaultDatabaseFilename)
 	}
 
+	env_pawpal, err := getEnv(environment, "PAWPAL_API_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
-		PawPalAPIKey:               "bs_test_pawpal_starter_key",
+		PawPalAPIKey:               env_pawpal,
 		AppOrigin:                  appOrigin,
 		Port:                       port,
 		DatabasePath:               databasePath,
@@ -219,4 +224,13 @@ func normalizeEncryptionVersion(version string) (string, error) {
 		}
 	}
 	return normalized, nil
+}
+
+func getEnv(environment map[string]string, key string) (string, error) {
+	value, ok := environment[key]
+	if !ok {
+		return "", fmt.Errorf("\"%s\" environment variable not found.", key)
+	} else {
+		return value, nil
+	}
 }
