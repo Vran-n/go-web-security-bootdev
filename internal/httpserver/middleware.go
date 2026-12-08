@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
-	refererparser "github.com/snowplow-referer-parser/golang-referer-parser"
 )
 
 type middleware func(http.Handler) http.Handler
@@ -172,8 +172,11 @@ func isTrustedSource(request *http.Request, appOrigin string) bool {
 				return false
 			}
 		} else {
-			refResult := refererparser.Parse(referer)
-			parsedReferer := fmt.Sprintf("%s://%s", refResult.URI.Scheme, refResult.URI.Host)
+			refURL, err := url.Parse(referer)
+			if err != nil {
+				return false
+			}
+			parsedReferer := fmt.Sprintf("%s://%s", refURL.Scheme, refURL.Host)
 			if strings.Compare(appOrigin, parsedReferer) != 0 {
 				return false
 			}
