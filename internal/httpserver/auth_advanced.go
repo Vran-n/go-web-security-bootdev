@@ -11,6 +11,7 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/accounts"
 	"github.com/bootdotdev/learn-web-security/internal/auth/mfa"
 	"github.com/bootdotdev/learn-web-security/internal/auth/passwords"
+	"github.com/bootdotdev/learn-web-security/internal/auth/returnto"
 	"github.com/bootdotdev/learn-web-security/internal/auth/sessions"
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
@@ -85,7 +86,7 @@ func (handler *authHandler) TOTPLogin(responseWriter http.ResponseWriter, reques
 		handler.invalidForm(responseWriter)
 		return
 	}
-	requestedReturnTo = safeReturnTo(requestedReturnTo)
+	requestedReturnTo = returnto.Safe(requestedReturnTo)
 	challengeToken := totpLoginChallengeToken(request)
 	challenge, found, err := handler.mfa.Challenge(request.Context(), challengeToken)
 	if err != nil {
@@ -401,7 +402,7 @@ func (handler *authHandler) ResetPassword(responseWriter http.ResponseWriter, re
 
 func (handler *authHandler) renderTOTPLogin(responseWriter http.ResponseWriter, statusCode int, returnTo, errorMessage string) error {
 	return handler.renderer.Render(responseWriter, statusCode, "totp-login", totpLoginPage{
-		Title: "Two-Step Verification", Error: errorMessage, ReturnTo: safeReturnTo(returnTo),
+		Title: "Two-Step Verification", Error: errorMessage, ReturnTo: returnto.Safe(returnTo),
 	})
 }
 
@@ -459,7 +460,7 @@ func clearTOTPLoginChallengeCookie(responseWriter http.ResponseWriter) {
 
 func verificationRestartLoginPath(returnTo string) string {
 	loginPath := "/login?verification=restart"
-	if safePath := safeReturnTo(returnTo); safePath != "/" {
+	if safePath := returnto.Safe(returnTo); safePath != "/" {
 		loginPath += "&returnTo=" + url.QueryEscape(safePath)
 	}
 	return loginPath
