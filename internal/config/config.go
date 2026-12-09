@@ -40,6 +40,7 @@ type Config struct {
 	MaxUploadBytes             int64
 	MaxPublicProductResults    int
 	ActiveEncryptionKeyVersion string
+	TrustedProxyHops           int
 	DownloadSigningKey         [32]byte
 	EncryptionKeys             map[string][32]byte
 }
@@ -112,6 +113,11 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		return Config{}, err
 	}
 
+	proxyHops, err := parseNonNegativeInteger(valueOrDefault(environment, "TRUST_PROXY_HOPS", "0"), "TRUST_PROXY_HOPS")
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		PawPalAPIKey:               pawPalAPIKey,
 		AppOrigin:                  appOrigin,
@@ -122,6 +128,7 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		MaxUploadBytes:             MaxUploadBytes,
 		MaxPublicProductResults:    MaxPublicProductResults,
 		ActiveEncryptionKeyVersion: activeEncryptionKeyVersion,
+		TrustedProxyHops:           proxyHops,
 		DownloadSigningKey:         [32]byte(decoded),
 		EncryptionKeys:             encryptionKeys,
 	}, nil

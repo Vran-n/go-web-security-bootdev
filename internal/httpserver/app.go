@@ -49,6 +49,7 @@ type Options struct {
 	FixtureDirectory        string
 	TemplateDirectory       string
 	PublicDirectory         string
+	TrustedProxyHops        int
 	DownloadSigningKey      [32]byte
 }
 
