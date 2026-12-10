@@ -14,10 +14,12 @@ import (
 
 const MaxLength = 128
 
-const memory = 19 * 1024
-const time = 2
-const threads = 1
-const keyLen = 32
+const (
+	memory  = 19 * 1024
+	time    = 2
+	threads = 1
+	keyLen  = 32
+)
 
 func Hash(password string) (string, error) {
 	if utf8.RuneCountInString(password) > MaxLength {
@@ -81,6 +83,21 @@ func Verify(password, encodedHash string) bool {
 	return isLegacyVerified || isVerified
 }
 
-func NeedsRehash(string) bool {
+func NeedsRehash(encodedHash string) bool {
+	_, ok := decodeLegacyHash(encodedHash)
+	if ok {
+		return true
+	}
+	argon2idhash, ok := parseArgon2idHash(encodedHash)
+	if !ok {
+		return true
+	}
+	if argon2idhash.version != argon2.Version ||
+		argon2idhash.memoryKiB != memory ||
+		argon2idhash.iterations != time ||
+		argon2idhash.parallelism != threads ||
+		len(argon2idhash.derivedKey) != keyLen {
+		return true
+	}
 	return false
 }
