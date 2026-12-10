@@ -16,7 +16,21 @@ type Logger struct {
 	now   func() time.Time
 }
 
-var sensitiveFields = []string{"sessionId", "resetToken", "resetLink", "secret", "adminNotes", "storagePath"}
+var sensitiveFields = []string{
+	"sessionId",
+	"resetToken",
+	"resetLink",
+	"secret",
+	"adminNotes",
+	"storagePath",
+	"email",
+	"shippingName",
+	"shippingAddress",
+	"shippingCity",
+	"shippingRegion",
+	"shippingPostalCode",
+	"originalName",
+}
 
 func Open(filePath string) (*Logger, error) {
 	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
