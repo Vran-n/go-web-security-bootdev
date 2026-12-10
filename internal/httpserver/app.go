@@ -143,7 +143,15 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicMux.HandleFunc("GET /products/{id}", storefrontHandler.Product)
 	dynamicMux.HandleFunc("GET /api/account/orders", apiHandler.AccountOrders)
 	dynamicMux.HandleFunc("GET /api/orders/{id}", apiHandler.Order)
-	dynamicMux.Handle("GET /api/products", customCORS("*", "", "", "")(http.HandlerFunc(apiHandler.Products)))
+	dynamicMux.Handle("GET /api/products", applyMiddleware(
+		http.HandlerFunc(apiHandler.Products),
+		customCORS("*", "", "", ""),
+		fixedWindowRateLimiter(rateLimitOptions{
+			window:  time.Minute,
+			maximum: 30,
+			key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+		}),
+	))
 	dynamicMux.Handle("OPTIONS /api/products", customCORS("*", "", "GET", "")(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		httpx.RespondWithNoContent(responseWriter)
 	})))
