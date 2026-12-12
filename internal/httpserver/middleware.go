@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bootdotdev/learn-web-security/internal/accounts"
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
@@ -339,6 +340,14 @@ func fixedWindowRateLimiter(options rateLimitOptions) middleware {
 	}
 }
 
+func fwRateLimiterProxy(window time.Duration, maximum int, options Options) middleware {
+	return fixedWindowRateLimiter(rateLimitOptions{
+		window:  window,
+		maximum: maximum,
+		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+	})
+}
+
 func setRateLimitHeaders(responseWriter http.ResponseWriter, state rateLimitState) {
 	responseWriter.Header().Set("RateLimit-Limit", strconv.Itoa(state.limit))
 	responseWriter.Header().Set("RateLimit-Remaining", strconv.Itoa(state.remaining))
@@ -368,6 +377,17 @@ func clientIPKeyWithTrustedProxies(trustedProxyHops int) func(*http.Request) str
 			}
 		}
 		return clientIPKey(request)
+	}
+}
+
+func emailAsKey() func(*http.Request) string {
+	return func(request *http.Request) string {
+		email, err := httpx.FormValue(request, "email")
+		if err != nil {
+			return ""
+		}
+		email = accounts.NormalizeEmail(email)
+		return email
 	}
 }
 
