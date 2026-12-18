@@ -213,9 +213,23 @@ func LoadShedder(_ int, _ int) func(http.Handler) http.Handler {
 	}
 }
 
-func SearchThrottle(_ *templates.Renderer) func(http.Handler) http.Handler {
+func SearchThrottle(renderer *templates.Renderer) func(http.Handler) http.Handler {
+	options := rateLimitOptions{window: time.Second, maximum: 5, key: stringAsKey("lolkey")}
 	return func(next http.Handler) http.Handler {
-		return next
+		validateRateLimitOptions(options)
+		fWindowLimiter := newFixedWindowLimiter(options)
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			state, isRateLimited := fWindowLimiter.consume(request)
+			if isRateLimited {
+				fWindowLimiter.reject(responseWriter, request, state)
+				if err := httpx.RespondWithErrorPage(responseWriter, renderer, 429, "Search Is Busy", "Try again shortly."); err != nil {
+					http.Error(responseWriter, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				}
+				return
+			}
+			setRateLimitHeaders(responseWriter, state)
+			next.ServeHTTP(responseWriter, request)
+		})
 	}
 }
 
@@ -388,6 +402,12 @@ func emailAsKey() func(*http.Request) string {
 		}
 		email = accounts.NormalizeEmail(email)
 		return email
+	}
+}
+
+func stringAsKey(key string) func(*http.Request) string {
+	return func(_ *http.Request) string {
+		return key
 	}
 }
 
