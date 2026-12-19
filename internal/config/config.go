@@ -297,11 +297,10 @@ func overwriteEnvMap(main, overwrite map[string]string) map[string]string {
 
 func overwriteEnvironment(envPath string) (map[string]string, error) {
 	envMap, err := godotenv.Read(envPath)
-	if err != nil {
-		return nil, err
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read %s: %w", envPath, err)
 	}
-
-	if err := godotenv.Load(envPath); err != nil {
+	if err := godotenv.Load(envPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	processEnv := convertToEnv(os.Environ())
