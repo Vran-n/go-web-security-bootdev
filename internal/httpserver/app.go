@@ -99,7 +99,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		accountStore,
 		renderer,
 		logger,
-		unboundedPublicProductResults,
+		options.MaxPublicProductResults,
 	)
 	uploadHandler := uploads.NewHandler(
 		accountStore,
@@ -112,7 +112,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		options.DownloadSigningKey,
 	)
 	adminHandler := admin.NewHandler(admin.NewStore(database), accountStore, renderer, logger, imagepreview.NewService(), options.MaxUploadBytes)
-	apiHandler := api.NewHandler(accountStore, orderStore, productStore, api.NewStore(database), logger, unboundedPublicProductResults)
+	apiHandler := api.NewHandler(accountStore, orderStore, productStore, api.NewStore(database), logger, options.MaxPublicProductResults)
 	assistantHandler := assistant.NewHandler(accountStore, assistant.NewService(orderStore), renderer, logger)
 	supportHandler := support.NewHandler(
 		accountStore,
@@ -177,8 +177,8 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicMux.HandleFunc("GET /account/totp", accountHandler.TOTPPage)
 	dynamicMux.Handle("POST /account/totp/confirm", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(accountHandler.ConfirmTOTP)))
 	dynamicMux.Handle("POST /account/totp/disable", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(accountHandler.DisableTOTP)))
-	dynamicMux.HandleFunc("GET /account/tax-exemption", uploadHandler.TaxExemptionPage)
-	dynamicMux.HandleFunc("POST /account/tax-exemption/files", uploadHandler.Upload)
+	dynamicMux.Handle("GET /account/tax-exemption", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(uploadHandler.TaxExemptionPage)))
+	dynamicMux.Handle("POST /account/tax-exemption/files", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(uploadHandler.Upload)))
 	dynamicMux.HandleFunc("GET /account/reviews", reviewHandler.List)
 	dynamicMux.HandleFunc("GET /account/reviews/{id}/edit", reviewHandler.Edit)
 	dynamicMux.Handle("POST /account/reviews/{id}", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(reviewHandler.Update)))
@@ -191,15 +191,15 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicMux.HandleFunc("GET /pawpal/processing/{orderId}", checkoutHandler.Processing)
 	dynamicMux.HandleFunc("GET /account/orders", orderHandler.List)
 	dynamicMux.HandleFunc("GET /orders/{id}", orderHandler.Detail)
-	dynamicMux.HandleFunc("GET /files/{id}/download", uploadHandler.Download)
-	dynamicMux.HandleFunc("GET /files/{id}/signed-download", uploadHandler.SignedDownload)
-	dynamicMux.HandleFunc("GET /support/files/imports/{id}/download", uploadHandler.ImportedDownload)
-	dynamicMux.HandleFunc("GET /support", supportHandler.Dashboard)
-	dynamicMux.HandleFunc("GET /support/orders", supportHandler.ListOrders)
-	dynamicMux.HandleFunc("GET /support/orders/{id}", supportHandler.Order)
-	dynamicMux.HandleFunc("GET /support/tax-exemptions", supportHandler.TaxExemptions)
-	dynamicMux.HandleFunc("GET /support/tax-exemptions/import", supportHandler.ImportTaxDocumentsPage)
-	dynamicMux.HandleFunc("POST /support/tax-exemptions/import", supportHandler.ImportTaxDocuments)
+	dynamicMux.Handle("GET /files/{id}/download", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(uploadHandler.Download)))
+	dynamicMux.Handle("GET /files/{id}/signed-download", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(uploadHandler.SignedDownload)))
+	dynamicMux.Handle("GET /support/files/imports/{id}/download", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(uploadHandler.ImportedDownload)))
+	dynamicMux.Handle("GET /support", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.Dashboard)))
+	dynamicMux.Handle("GET /support/orders", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.ListOrders)))
+	dynamicMux.Handle("GET /support/orders/{id}", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.Order)))
+	dynamicMux.Handle("GET /support/tax-exemptions", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.TaxExemptions)))
+	dynamicMux.Handle("GET /support/tax-exemptions/import", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.ImportTaxDocumentsPage)))
+	dynamicMux.Handle("POST /support/tax-exemptions/import", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(supportHandler.ImportTaxDocuments)))
 	dynamicMux.HandleFunc("GET /admin", adminHandler.Dashboard)
 	dynamicMux.HandleFunc("GET /admin/image-preview", adminHandler.ImagePreviewPage)
 	dynamicMux.Handle("POST /admin/image-preview", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(adminHandler.PreviewImage)))
