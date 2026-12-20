@@ -160,9 +160,6 @@ func (handler *authHandler) SignupPage(responseWriter http.ResponseWriter, reque
 }
 
 func (handler *authHandler) Signup(responseWriter http.ResponseWriter, request *http.Request) {
-	if botdetection.ProtectSignup(responseWriter, request, handler.renderer) {
-		return
-	}
 	_, current, err := sessions.Current(request, handler.accounts)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
@@ -201,6 +198,11 @@ func (handler *authHandler) Signup(responseWriter http.ResponseWriter, request *
 		handler.internalError(responseWriter, request, err)
 		return
 	}
+
+	if botdetection.ProtectSignup(responseWriter, request, handler.renderer) {
+		return
+	}
+
 	user, err := handler.accounts.CreateCustomer(request.Context(), email, displayName, passwordHash)
 	if err != nil {
 		if errors.Is(err, accounts.ErrEmailExists) {
