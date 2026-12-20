@@ -218,18 +218,14 @@ func LoadShedder(maxConcurrent int, retryAfterSeconds int) func(http.Handler) ht
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 			responseWriter.Header().Set("X-In-Flight-Limit", strconv.FormatInt(int64(maxConcurrent), 10))
-			if len(requests) >= maxConcurrent {
+			select {
+			case requests <- struct{}{}:
+				defer func() { <-requests }()
+				next.ServeHTTP(responseWriter, request)
+			default:
 				responseWriter.Header().Set("Retry-After", strconv.FormatInt(int64(retryAfterSeconds), 10))
-				httpx.RespondWithJSON(responseWriter, 503, map[string]string{"error": "Service is at capacity"})
-				return
+				httpx.RespondWithJSON(responseWriter, http.StatusServiceUnavailable, map[string]string{"error": "Service is at capacity"})
 			}
-			requests <- struct{}{}
-			defer func() {
-				for i := 0; i < maxConcurrent; i++ {
-					<-requests
-				}
-			}()
-			next.ServeHTTP(responseWriter, request)
 		})
 	}
 }
