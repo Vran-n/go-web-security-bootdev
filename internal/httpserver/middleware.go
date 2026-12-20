@@ -3,6 +3,7 @@
 package httpserver
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/bootdotdev/learn-web-security/internal/accounts"
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
@@ -72,6 +74,17 @@ func globalHeaders(next http.Handler) http.Handler {
 		responseWriter.Header().Set("X-XSS-Protection", "0")
 		next.ServeHTTP(responseWriter, request)
 	})
+}
+
+func generateRequestUUID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		newUUID := uuid.NewV4()
+		responseWriter.Header().Set("X-Request-ID", newUUID.String())
+		newContext := context.WithValue(request.Context(), "RequestID", newUUID)
+		newRequest := request.Clone(newContext)
+		next.ServeHTTP(responseWriter, newRequest)
+	})
+
 }
 
 func securityHeaders(apply_csp, apply_xcontenttypeoptions, apply_xframeoptions, apply_refferpolicy bool) middleware {
