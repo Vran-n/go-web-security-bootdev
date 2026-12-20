@@ -232,6 +232,17 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"ok": true, "app": "bearly-secure"})
 	})
 
+	mainMux.HandleFunc("GET /.well-known/security.txt", func(responseWriter http.ResponseWriter, _ *http.Request) {
+		timestamp := time.Now().AddDate(0, 0, 180)
+		content := fmt.Sprintf(`
+Contact: mailto:security@bearlysecure.example
+Policy: https://bearlysecure.example/security-policy
+Expires: %v`, timestamp.Format(time.RFC3339))
+		responseWriter.Header().Set("Content-Type", "text/plain")
+		responseWriter.WriteHeader(http.StatusOK)
+		responseWriter.Write([]byte(content))
+	})
+
 	staticHandler := securityHeaders(false, true, false, false)(newStaticHandler(publicRoot))
 	mainMux.Handle("GET /reset.css", staticHandler)
 	mainMux.Handle("GET /styles.css", staticHandler)
