@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/bootdotdev/learn-web-security/internal/accounts"
 	"github.com/bootdotdev/learn-web-security/internal/auth/mfa"
@@ -140,6 +141,13 @@ func (handler *authHandler) TOTPLogin(responseWriter http.ResponseWriter, reques
 			"failureReason": "totp code mismatch",
 			"returnTo":      challenge.ReturnTo,
 		})
+		if authAlert, err := handler.getAlert("failed_logins"); err != nil {
+			handler.internalError(responseWriter, request, err)
+		} else {
+			requestId := request.Context().Value("RequestID").(uuid.UUID)
+			sourceIp := clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+			authAlert.Record(requestId, sourceIp, user.ID)
+		}
 		if exhausted {
 			clearTOTPLoginChallengeCookie(responseWriter)
 			http.Redirect(responseWriter, request, verificationRestartLoginPath(challenge.ReturnTo), http.StatusFound)
@@ -305,6 +313,13 @@ func (handler *authHandler) RequestPasswordReset(responseWriter http.ResponseWri
 			"success":       false,
 			"failureReason": "email not found",
 		})
+		if authAlert, err := handler.getAlert("password_reset_requests"); err != nil {
+			handler.internalError(responseWriter, request, err)
+		} else {
+			requestId := request.Context().Value("RequestID").(uuid.UUID)
+			sourceIp := clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+			authAlert.Record(requestId, sourceIp, user.ID)
+		}
 		if err := handler.renderPasswordResetRequest(responseWriter, http.StatusOK, true, "", ""); err != nil {
 			handler.internalError(responseWriter, request, err)
 		}
@@ -327,6 +342,13 @@ func (handler *authHandler) RequestPasswordReset(responseWriter http.ResponseWri
 		"resetToken": resetToken.Value,
 		"resetLink":  resetLink,
 	})
+	if authAlert, err := handler.getAlert("password_reset_requests"); err != nil {
+		handler.internalError(responseWriter, request, err)
+	} else {
+		requestId := request.Context().Value("RequestID").(uuid.UUID)
+		sourceIp := clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+		authAlert.Record(requestId, sourceIp, user.ID)
+	}
 	if err := handler.renderPasswordResetRequest(responseWriter, http.StatusOK, true, "", ""); err != nil {
 		handler.internalError(responseWriter, request, err)
 	}

@@ -137,6 +137,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	if err != nil {
 		return nil, err
 	}
+
 	dynamicMux := http.NewServeMux()
 	dynamicMux.HandleFunc("GET /{$}", storefrontHandler.Storefront)
 	dynamicMux.Handle("GET /search", applyMiddleware(http.HandlerFunc(storefrontHandler.Search), SearchThrottle(renderer)))

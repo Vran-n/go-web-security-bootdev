@@ -2,9 +2,11 @@ package httpserver
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -17,12 +19,15 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/botdetection"
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
+	"github.com/bootdotdev/learn-web-security/internal/observability"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
 )
 
 const (
 	minimumPasswordLength = 8
 )
+
+type authAlertsThreshold map[string]*observability.AuthAlertThreshold
 
 type authPage struct {
 	templates.Page
@@ -33,11 +38,12 @@ type authPage struct {
 type authHandler struct {
 	accounts         *accounts.Store
 	renderer         *templates.Renderer
-	logger           *logging.Logger
 	mfa              *mfa.Store
 	passwordResets   *passwordreset.Store
+	logger           *logging.Logger
 	appOrigin        string
 	trustedProxyHops int
+	authAlerts       authAlertsThreshold
 }
 
 func newAuthHandler(
@@ -49,7 +55,7 @@ func newAuthHandler(
 	appOrigin string,
 	trustedProxyHops int,
 ) *authHandler {
-	return &authHandler{
+	authHandler := &authHandler{
 		accounts:         accountStore,
 		renderer:         renderer,
 		logger:           logger,
@@ -57,7 +63,24 @@ func newAuthHandler(
 		passwordResets:   passwordResetStore,
 		appOrigin:        appOrigin,
 		trustedProxyHops: trustedProxyHops,
+		authAlerts:       authAlertsThreshold{},
 	}
+	authHandler.addAlert("failed_logins", 3, 5*time.Minute)
+	authHandler.addAlert("password_reset_requests", 3, 10*time.Minute)
+	return authHandler
+}
+
+func (handler *authHandler) addAlert(signal string, threshold int, window time.Duration) {
+	newAlert := observability.NewAuthAlertThreshold(signal, threshold, window, handler.logger)
+	handler.authAlerts[signal] = newAlert
+}
+
+func (handler *authHandler) getAlert(signal string) (*observability.AuthAlertThreshold, error) {
+	alert, ok := handler.authAlerts[signal]
+	if !ok {
+		return &observability.AuthAlertThreshold{}, fmt.Errorf("observability auth alert threshold: \"%s\" signal not found", signal)
+	}
+	return alert, nil
 }
 
 func (handler *authHandler) LoginPage(responseWriter http.ResponseWriter, request *http.Request) {
@@ -102,6 +125,13 @@ func (handler *authHandler) Login(responseWriter http.ResponseWriter, request *h
 			"failureReason": loginFailureReason(found),
 			"returnTo":      returnTo,
 		})
+		if authAlert, err := handler.getAlert("failed_logins"); err != nil {
+			handler.internalError(responseWriter, request, err)
+		} else {
+			requestId := request.Context().Value("RequestID").(uuid.UUID)
+			sourceIp := clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+			authAlert.Record(requestId, sourceIp, user.ID)
+		}
 		if err := handler.renderLogin(responseWriter, http.StatusUnauthorized, "Invalid email or password", returnTo); err != nil {
 			handler.internalError(responseWriter, request, err)
 		}
