@@ -229,6 +229,15 @@ func (store *Store) RevokeSession(ctx context.Context, token string) error {
 	return nil
 }
 
+func (store *Store) RevokeAllActiveSessions(ctx context.Context) (int, error) {
+	if changedRows, err := store.queries.RevokeAllActiveSessions(ctx); err != nil {
+		var a int
+		return a, fmt.Errorf("revoke all sessions: %w", err)
+	} else {
+		return int(changedRows), nil
+	}
+}
+
 func (store *Store) CartQuantities(ctx context.Context, userID int64) (map[int64]int64, error) {
 	rows, err := store.queries.ListCartQuantities(ctx, userID)
 	if err != nil {
